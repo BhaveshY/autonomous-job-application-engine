@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Protocol
+from urllib.error import HTTPError
 from urllib.parse import urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from urllib.robotparser import RobotFileParser
 
 from .audit import AuditLogger
@@ -17,6 +18,24 @@ from .errors import RobotsDeniedError
 from .models import Job, stable_id
 
 DEFAULT_USER_AGENT = "AutonomousJobApplicationEngine/0.1"
+MAX_REDIRECTS = 5
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: Request,
+        fp: object,
+        code: int,
+        msg: str,
+        headers: object,
+        newurl: str,
+    ) -> None:
+        return None
+
+
+_NO_REDIRECT_OPENER = build_opener(_NoRedirectHandler)
 
 
 class JobSource(Protocol):
@@ -48,12 +67,23 @@ class RobotsPolicy:
         return parser.can_fetch(self.user_agent, url)
 
     def fetch_text(self, url: str) -> str:
-        if not self.can_fetch(url):
-            raise RobotsDeniedError(f"robots.txt does not allow fetching {url}")
-        request = Request(url, headers={"User-Agent": self.user_agent})
-        with urlopen(request, timeout=self.timeout) as response:
-            charset = response.headers.get_content_charset() or "utf-8"
-            return response.read().decode(charset, errors="replace")
+        current_url = url
+        for _ in range(MAX_REDIRECTS + 1):
+            if not self.can_fetch(current_url):
+                raise RobotsDeniedError(f"robots.txt does not allow fetching {current_url}")
+            request = Request(current_url, headers={"User-Agent": self.user_agent})
+            try:
+                with _NO_REDIRECT_OPENER.open(request, timeout=self.timeout) as response:
+                    charset = response.headers.get_content_charset() or "utf-8"
+                    return response.read().decode(charset, errors="replace")
+            except HTTPError as exc:
+                if exc.code not in REDIRECT_STATUSES:
+                    raise
+                location = exc.headers.get("Location")
+                if not location:
+                    raise
+                current_url = urljoin(current_url, location)
+        raise RobotsDeniedError(f"redirect limit exceeded while fetching {url}")
 
     def _parser_for(self, url: str) -> RobotFileParser | None:
         origin = _origin(url)
@@ -84,10 +114,11 @@ class HTTPJobSource:
     def discover(self) -> list[Job]:
         jobs: list[Job] = []
         for url in self.urls:
-            if not self.robots_policy.can_fetch(url):
+            try:
+                text = self.robots_policy.fetch_text(url)
+            except RobotsDeniedError:
                 self._record("discovery_skipped", {"url": url, "reason": "robots_denied"})
                 continue
-            text = self.robots_policy.fetch_text(url)
             discovered = jobs_from_text(text, url=url, source=self.source_name)
             jobs.extend(discovered)
             self._record("discovery_fetched", {"url": url, "jobs": len(discovered)})

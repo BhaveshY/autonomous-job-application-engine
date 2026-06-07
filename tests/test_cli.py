@@ -77,6 +77,64 @@ Python, workflow automation, pytest
     assert "submitted" in status.stdout
 
 
+def test_cli_run_accepts_config_without_jobs_argument(tmp_path) -> None:
+    repo = str(tmp_path)
+    cv = tmp_path / "cv.md"
+    jobs = tmp_path / "jobs.json"
+    config = tmp_path / "ajae.toml"
+    state = tmp_path / "state"
+    cv.write_text(
+        """# Alex Rivera
+alex@example.com
+Location: Remote
+
+## Summary
+Python engineer building workflow automation.
+
+## Skills
+Python, workflow automation, pytest
+""",
+        encoding="utf-8",
+    )
+    jobs.write_text(
+        json.dumps(
+            {
+                "jobs": [
+                    {
+                        "id": "automation",
+                        "title": "Workflow Automation Engineer",
+                        "company": "Example",
+                        "location": "Remote",
+                        "description": "Python workflow automation with pytest.",
+                        "required_skills": ["Python", "workflow automation", "pytest"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    config.write_text(
+        """
+[run]
+cv = "cv.md"
+jobs = "jobs.json"
+state_dir = "state"
+limit = 1
+
+[llm]
+provider = "offline"
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    run = _run(["run", "--config", str(config)], cwd=repo)
+
+    assert run.returncode == 0, run.stderr
+    assert "pending" in run.stdout
+    proposals = json.loads((state / "proposals.json").read_text(encoding="utf-8"))
+    assert len(proposals) == 1
+
+
 def test_cli_propose_uses_persisted_discovery_without_source_argument(tmp_path) -> None:
     repo = str(tmp_path)
     cv = tmp_path / "cv.md"

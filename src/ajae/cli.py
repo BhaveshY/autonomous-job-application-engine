@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     demo_parser.set_defaults(func=cmd_demo)
 
     run_parser = subparsers.add_parser("run", help="Discover, rank, and propose applications")
-    _add_common_run_args(run_parser)
+    _add_common_run_args(run_parser, require_jobs=False)
     run_parser.set_defaults(func=cmd_run)
 
     discover_parser = subparsers.add_parser("discover", help="Discover and rank jobs")
