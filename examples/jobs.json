@@ -1,0 +1,35 @@
+{
+  "jobs": [
+    {
+      "id": "python-platform-engineer",
+      "title": "Python Platform Engineer",
+      "company": "Northstar Data",
+      "location": "Remote - US",
+      "url": "https://example.com/jobs/python-platform-engineer",
+      "required_skills": ["Python", "PostgreSQL", "API integrations", "pytest"],
+      "description": "Build Python services, workflow automation, API integrations, and tested data tooling for internal platform teams.",
+      "questions": [
+        "Which Python and testing skills are most relevant?",
+        "Are you comfortable working remotely?"
+      ]
+    },
+    {
+      "id": "frontend-product-designer",
+      "title": "Frontend Product Designer",
+      "company": "BrightPixel Studio",
+      "location": "New York, NY",
+      "url": "https://example.com/jobs/frontend-product-designer",
+      "required_skills": ["Figma", "UX research", "visual design"],
+      "description": "Create polished product design systems, user interviews, prototypes, and visual design artifacts."
+    },
+    {
+      "id": "automation-engineer",
+      "title": "Workflow Automation Engineer",
+      "company": "CivicOps",
+      "location": "Remote",
+      "url": "https://example.com/jobs/workflow-automation-engineer",
+      "required_skills": ["Python", "workflow automation", "documentation", "CI"],
+      "description": "Own workflow automation, audit trails, documentation, CI checks, and operational integrations for public sector teams."
+    }
+  ]
+}

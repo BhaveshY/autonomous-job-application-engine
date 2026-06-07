@@ -1,0 +1,9 @@
+[run]
+cv = "cv.md"
+jobs = "jobs.json"
+state_dir = "../.ajae-demo"
+limit = 3
+web_urls = []
+
+[llm]
+provider = "offline"
