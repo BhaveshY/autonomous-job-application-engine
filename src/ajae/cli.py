@@ -219,7 +219,7 @@ def _run_values(args: argparse.Namespace) -> dict[str, Any]:
     llm_provider = args.llm_provider or llm_config.get("provider")
     if cv is None:
         raise EngineError("--cv is required unless provided by --config")
-    if jobs is None and not web_urls:
+    if args.command != "propose" and jobs is None and not web_urls:
         raise EngineError("--jobs or --web-url is required unless provided by --config")
     return {
         "cv": cv,

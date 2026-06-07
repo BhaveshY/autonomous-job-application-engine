@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .audit import AuditLogger
-from .errors import ApprovalRequiredError, ProposalNotFoundError
+from .errors import ApprovalRequiredError, EngineError, ProposalNotFoundError
 from .models import Proposal, utc_now
 
 APPROVED = "approved"
@@ -40,13 +40,16 @@ class ProposalStore:
         for proposal in proposals:
             if proposal.id in existing:
                 current = existing[proposal.id]
+                status = current.status
+                if _material_content_changed(current, proposal):
+                    status = PENDING
                 proposal = Proposal(
                     id=proposal.id,
                     profile_name=proposal.profile_name,
                     job=proposal.job,
                     match=proposal.match,
                     package=proposal.package,
-                    status=current.status,
+                    status=status,
                     created_at=current.created_at,
                     updated_at=utc_now(),
                 )
@@ -96,17 +99,37 @@ class ApprovalGate:
     audit: AuditLogger | None = None
 
     def approve(self, proposal_id: str) -> Proposal:
+        current = self.store.get(proposal_id)
+        if current.status == SUBMITTED:
+            self._record(
+                "approval_refused",
+                {"proposal_id": proposal_id, "status": current.status, "reason": "submitted"},
+            )
+            raise EngineError(f"Proposal {proposal_id} is already submitted")
         proposal = self.store.update_status(proposal_id, APPROVED)
         self._record("approval_recorded", {"proposal_id": proposal_id, "status": APPROVED})
         return proposal
 
     def reject(self, proposal_id: str) -> Proposal:
+        current = self.store.get(proposal_id)
+        if current.status == SUBMITTED:
+            self._record(
+                "approval_refused",
+                {"proposal_id": proposal_id, "status": current.status, "reason": "submitted"},
+            )
+            raise EngineError(f"Proposal {proposal_id} is already submitted")
         proposal = self.store.update_status(proposal_id, REJECTED)
         self._record("approval_recorded", {"proposal_id": proposal_id, "status": REJECTED})
         return proposal
 
     def require_approved(self, proposal_id: str) -> Proposal:
         proposal = self.store.get(proposal_id)
+        if proposal.status == SUBMITTED:
+            self._record(
+                "submission_refused",
+                {"proposal_id": proposal_id, "status": proposal.status, "reason": "submitted"},
+            )
+            raise ApprovalRequiredError(f"Proposal {proposal_id} is already submitted")
         if proposal.status != APPROVED:
             self._record(
                 "submission_refused",
@@ -120,3 +143,12 @@ class ApprovalGate:
     def _record(self, event_type: str, payload: dict[str, object]) -> None:
         if self.audit:
             self.audit.record(event_type, payload)
+
+
+def _material_content_changed(current: Proposal, incoming: Proposal) -> bool:
+    return (
+        current.profile_name != incoming.profile_name
+        or current.job != incoming.job
+        or current.match != incoming.match
+        or current.package != incoming.package
+    )
